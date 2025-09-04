@@ -66,48 +66,61 @@ exports.registerUser = async (req, res) => {
 };
 
 exports.loginUser = async (req, res) => {
-  console.log('Login attempt:', req.body.email);
-  try {
-    const { email, password } = req.body;
-    console.log(`[LOGIN] Attempting to log in user with email: ${email}`);
+  const { email, password } = req.body;
+  console.log(`[LOGIN ATTEMPT] Email: ${email}`);
 
-    // Find user by email
+  if (!email || !password) {
+    console.log('[LOGIN FAILED] Email or password not provided.');
+    return res.status(400).json({ message: 'Email and password are required.' });
+  }
+
+  try {
+    // 1. Find user by email
     const user = await User.findOne({ email });
     if (!user) {
-      console.log(`[LOGIN] User not found for email: ${email}`);
-      return res.status(404).json({ message: 'User not found' });
+      console.log(`[LOGIN FAILED] No user found with email: ${email}`);
+      return res.status(401).json({ message: 'Invalid email or password.' });
     }
-    console.log(`[LOGIN] User found: ${user.username}`);
+    console.log(`[LOGIN] User found: ${user.username} (ID: ${user._id})`);
 
-    // Check password
-    console.log('[LOGIN] Comparing passwords...');
+    // 2. Compare passwords
+    console.log('[LOGIN] Comparing submitted password with stored hash...');
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
-      console.log('[LOGIN] Password comparison failed');
-      return res.status(401).json({ message: 'Invalid credentials' });
+      console.log(`[LOGIN FAILED] Password does not match for user: ${user.username}`);
+      return res.status(401).json({ message: 'Invalid email or password.' });
     }
-    console.log('[LOGIN] Password comparison successful');
+    console.log('[LOGIN] Password comparison successful.');
 
-    // Create token
+    // 3. Create JWT
+    console.log('[LOGIN] Creating JWT...');
     const token = jwt.sign(
       { id: user._id, email: user.email },
       process.env.JWT_SECRET || 'your-secret-key',
       { expiresIn: '7d' }
     );
+    console.log('[LOGIN] JWT created successfully.');
 
-    // Remove password from response
+    // 4. Send Response
     const userResponse = user.toObject();
-    delete userResponse.password;
+    delete userResponse.password; // Ensure password is not sent to client
 
-    console.log(`[LOGIN] Login successful for user: ${user.username}`);
+    console.log(`[LOGIN SUCCESS] User ${user.username} logged in successfully.`);
     res.status(200).json({
       message: 'Login successful',
       token,
-      user: userResponse
+      user: userResponse,
     });
   } catch (err) {
-    console.error('Login error:', err);
-    res.status(500).json({ message: err.message, stack: err.stack });
+    console.error('----------------------------------------');
+    console.error('[LOGIN ERROR] An unexpected error occurred:');
+    console.error('Error Message:', err.message);
+    console.error('Error Stack:', err.stack);
+    console.error('----------------------------------------');
+    res.status(500).json({ 
+        message: 'An internal server error occurred. Please try again later.',
+        error: err.message // For debugging, consider removing in production
+    });
   }
 };
 
